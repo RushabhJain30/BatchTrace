@@ -1,0 +1,29 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: batchtrace
+      POSTGRES_USER: batchtrace
+      POSTGRES_PASSWORD: batchtrace
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U batchtrace -d batchtrace"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - batchtrace-data:/var/lib/postgresql/data
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/batchtrace
+      SPRING_DATASOURCE_USERNAME: batchtrace
+      SPRING_DATASOURCE_PASSWORD: batchtrace
+    ports:
+      - "8080:8080"
+
+volumes:
+  batchtrace-data:

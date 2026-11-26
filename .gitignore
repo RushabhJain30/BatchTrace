@@ -1,0 +1,6 @@
+target/
+frontend/node_modules/
+.env
+.idea/
+.vscode/
+*.iml
