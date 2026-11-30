@@ -31,8 +31,9 @@ Without a shared row lock, dispatch might read “not recalled” while a concur
 2. **Recall classification:** activate a recall for `BATCH-B-2402` before dispatching `BT-1003`. Observe how its classification changes, then compare the API response with the impact panel.
 3. **Idempotency:** dispatch an unaffected packed order twice through `POST /api/orders/{id}/dispatch`. Check `alreadyDispatched` on the second response and verify the database has only one `dispatch_events` row for that order.
 
-## Interview-sized résumé bullet
+## Known limits
 
-> Built a Java 21 Spring Boot and PostgreSQL warehouse traceability app with a React dashboard, batch-level recall holds, and separate shipped-order follow-up; packaged the production app successfully and added deterministic Testcontainers scenarios for both recall/dispatch lock orderings.
-
-The production package and TypeScript dashboard build were verified in this environment. The Testcontainers cases compiled but were skipped because Docker is unavailable, so describe their execution as pending until `mvn test` passes with Docker running. A production package build does not replace running the two PostgreSQL-backed race tests.
+- The demo has a single warehouse and the UI sends `warehouseId: 1`. There is no authentication.
+- The recall reason in the UI is a fixed string. The API itself requires a reason of up to 500 characters.
+- Locking is per supplier batch, and each order draws from exactly one batch. Supporting multi-batch orders would need a consistent lock order to avoid deadlocks.
+- The concurrency tests need Docker (Testcontainers) and are skipped without it.

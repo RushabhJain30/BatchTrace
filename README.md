@@ -4,35 +4,34 @@ BatchTrace is a small warehouse traceability demo. It follows supplier-batch sto
 
 The demo data is synthetic: one warehouse, one bracelet SKU, two supplier batches, and three orders.
 
-## Run it on Windows
+## Quick start
 
-Requirements: Docker Desktop with the Linux container engine enabled, and Docker Compose v2. The database, backend, and dashboard start together; no local Java or Node install is needed for the demo.
+You need Docker with Compose v2 (Docker Desktop on Windows or macOS). No local Java or Node install is required.
 
-In PowerShell, from the project folder:
-
-```powershell
-Set-Location D:\BatchTrace
+```bash
+git clone https://github.com/RushabhJain30/BatchTrace.git
+cd BatchTrace
 docker compose up --build
 ```
 
-Wait for the `app` service to finish starting, then open <http://localhost:8080>. Compose stores PostgreSQL data in a named volume, so stopping and restarting preserves the demo state. To reset the seeded scenario:
+When the `app` service has started, open <http://localhost:8080>. PostgreSQL data lives in a named volume, so restarting keeps your changes. To reset the demo data:
 
-```powershell
+```bash
 docker compose down -v
 docker compose up --build
 ```
 
-`down -v` removes the local demo database volume and resets its data.
+## Development
 
-The app listens on port 8080 and PostgreSQL stays on the Compose network. For local Java development, use Java 21 and Maven 3.9+ with a PostgreSQL database matching the defaults in `src/main/resources/application.properties`. The Maven build installs its pinned Node runtime and builds the React dashboard into the Spring Boot jar:
+Use Java 21, Maven 3.9+ and a PostgreSQL database that matches the defaults in `src/main/resources/application.properties`. The Maven build downloads its own Node runtime and bundles the React dashboard into the Spring Boot jar.
 
-```powershell
-mvn test
+```bash
+mvn test        # needs Docker running: Testcontainers starts PostgreSQL 16
 mvn package
-java -jar target\batchtrace-1.0.0.jar
+java -jar target/batchtrace-1.0.0.jar
 ```
 
-For integration tests, Docker must be running because Testcontainers starts a real PostgreSQL 16 container. The tests are skipped when Docker is unavailable.
+The integration tests are skipped automatically when Docker isn't available. The tests run on every push through GitHub Actions (see `.github/workflows/ci.yml`).
 
 ## Architecture
 

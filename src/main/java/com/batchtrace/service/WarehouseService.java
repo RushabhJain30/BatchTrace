@@ -23,6 +23,9 @@ import com.batchtrace.repository.SupplierBatchRepository;
 import com.batchtrace.repository.WarehouseRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,9 +58,7 @@ public class WarehouseService {
         List<BatchView> batchViews = batches.findAllByOrderByIdAsc().stream()
                 .map(BatchView::from)
                 .toList();
-        List<OrderView> orderViews = orders.findAllByOrderByIdAsc().stream()
-                .map(this::toOrderView)
-                .toList();
+        List<OrderView> orderViews = orderViews();
         String warehouseName = warehouses.findAll().stream()
                 .findFirst()
                 .map(Warehouse::getName)
@@ -72,7 +73,7 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<OrderView> listOrders() {
-        return orders.findAllByOrderByIdAsc().stream().map(this::toOrderView).toList();
+        return orderViews();
     }
 
     @Transactional
@@ -82,25 +83,28 @@ public class WarehouseService {
         Product product = products.findById(request.sku())
                 .orElseThrow(() -> ApiException.notFound("SKU " + request.sku() + " was not found."));
 
-        SupplierBatch batch = batches.findByBatchCode(request.batchCode())
-                .map(found -> lockBatch(found.getId(), BatchOperation.INVENTORY))
-                .orElseGet(() -> new SupplierBatch(
-                        warehouse, product, request.supplierName(), request.batchCode(), request.quantity()));
-
-        if (batch.getWarehouse().getId().equals(warehouse.getId())
-                && batch.getProduct().getSku().equals(product.getSku())
-                && batch.getSupplierName().equals(request.supplierName())) {
-            if (batch.isRecalled()) {
-                throw ApiException.conflict("BATCH_RECALLED", "Stock cannot be received into recalled batch " + batch.getBatchCode() + ".");
-            }
-            if (batch.getId() != null) {
-                batch.receive(request.quantity());
-            }
-        } else {
-            throw ApiException.conflict("BATCH_DETAILS_MISMATCH", "That batch code is already registered with different supplier, SKU, or warehouse details.");
+        Optional<SupplierBatch> existing = batches.findByBatchCode(request.batchCode());
+        if (existing.isEmpty()) {
+            SupplierBatch created = new SupplierBatch(
+                    warehouse, product, request.supplierName(), request.batchCode(), request.quantity());
+            return BatchView.from(batches.save(created));
         }
 
-        return BatchView.from(batches.save(batch));
+        // The batch already exists: lock it so a concurrent recall or dispatch sees a consistent quantity.
+        SupplierBatch batch = lockBatch(existing.get().getId(), BatchOperation.INVENTORY);
+        boolean sameDetails = batch.getWarehouse().getId().equals(warehouse.getId())
+                && batch.getProduct().getSku().equals(product.getSku())
+                && batch.getSupplierName().equals(request.supplierName());
+        if (!sameDetails) {
+            throw ApiException.conflict("BATCH_DETAILS_MISMATCH",
+                    "That batch code is already registered with different supplier, SKU, or warehouse details.");
+        }
+        if (batch.isRecalled()) {
+            throw ApiException.conflict("BATCH_RECALLED",
+                    "Stock cannot be received into recalled batch " + batch.getBatchCode() + ".");
+        }
+        batch.receive(request.quantity());
+        return BatchView.from(batch);
     }
 
     @Transactional
@@ -169,6 +173,17 @@ public class WarehouseService {
                 .orElseThrow(() -> ApiException.notFound("Supplier batch " + batchId + " was not found."));
         operationObserver.afterBatchLock(operation);
         return batch;
+    }
+
+    /** Loads all orders and their dispatch times with two queries instead of one per order. */
+    private List<OrderView> orderViews() {
+        List<CustomerOrder> all = orders.findAllByOrderByIdAsc();
+        List<Long> ids = all.stream().map(CustomerOrder::getId).toList();
+        Map<Long, Instant> dispatchedAt = dispatchEvents.findByOrder_IdIn(ids).stream()
+                .collect(Collectors.toMap(e -> e.getOrder().getId(), DispatchEvent::getDispatchedAt));
+        return all.stream()
+                .map(order -> OrderView.from(order, dispatchedAt.get(order.getId())))
+                .toList();
     }
 
     private OrderView toOrderView(CustomerOrder order) {
