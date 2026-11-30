@@ -80,5 +80,6 @@ Validation errors return HTTP 400. Invalid state transitions and stock conflicts
 - `src/main/resources/db/migration` — schema and seeded workflow
 - `src/main/java/com/batchtrace/service` — inventory, dispatch, and recall transactions
 - `src/main/java/com/batchtrace/repository/SupplierBatchRepository.java` — PostgreSQL `PESSIMISTIC_WRITE` batch lock
+- `src/test/java/com/batchtrace/service/WarehouseServiceDispatchTest.java` — fast tests (no Docker) for the dispatch rules: recalled batches block dispatch, repeat dispatches are idempotent
 - `src/test/java/com/batchtrace/RecallDispatchConcurrencyTest.java` — PostgreSQL/Testcontainers scenarios for both lock orderings
 - `frontend/src/App.tsx` — warehouse console and working actions
